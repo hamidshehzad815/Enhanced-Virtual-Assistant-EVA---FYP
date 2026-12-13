@@ -2,6 +2,7 @@
  * Soft-delete a user account: deactivate, anonymize PII, and clean up related data.
  */
 
+const crypto = require("crypto");
 const {
   User,
   UserSetting,
@@ -16,11 +17,17 @@ const { softDeleteMessagesForSessions } = require("./chat.service");
 const { deleteProfilePicture } = require("./cloudinary.service");
 const logger = require("../config/logger");
 
-const buildDeletedIdentity = (userId) => {
-  const id = String(userId);
+/**
+ * Placeholder identity for a deleted account. `email` and `username` are unique
+ * in the database, so they must be unpredictable: if they could be derived from
+ * the user id, someone else could register them first and make the deletion
+ * fail. 13 random bytes keeps the username at the model's 30-character limit.
+ */
+const buildDeletedIdentity = () => {
+  const handle = `del_${crypto.randomBytes(13).toString("hex")}`;
   return {
-    email: `del_${id}@deleted.eva`,
-    username: `del_${id}`,
+    email: `${handle}@deleted.eva`,
+    username: handle,
     name: "Deleted User",
   };
 };
@@ -31,7 +38,7 @@ const buildDeletedIdentity = (userId) => {
 const softDeleteUserAccount = async (user) => {
   const userId = user._id;
   const now = new Date();
-  const identity = buildDeletedIdentity(userId);
+  const identity = buildDeletedIdentity();
 
   const publicId = String(user.profile_picture_public_id || "").trim();
   if (publicId) {

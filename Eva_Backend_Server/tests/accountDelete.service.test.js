@@ -49,14 +49,32 @@ describe("accountDelete.service", () => {
     jest.clearAllMocks();
     mockFind.mockReturnValue({ distinct: mockDistinct });
     mockDistinct.mockResolvedValue([]);
+    mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
   });
 
-  test("buildDeletedIdentity uses stable anonymized values", () => {
-    expect(buildDeletedIdentity(USER_ID)).toEqual({
-      email: `del_${USER_ID}@deleted.eva`,
-      username: `del_${USER_ID}`,
-      name: "Deleted User",
+  test("buildDeletedIdentity returns unpredictable placeholders that fit the User model", () => {
+    const first = buildDeletedIdentity();
+    const second = buildDeletedIdentity();
+
+    expect(first.name).toBe("Deleted User");
+    expect(first.username).toMatch(/^del_[0-9a-f]{26}$/); // 30 chars, the model maximum
+    expect(first.email).toBe(`${first.username}@deleted.eva`);
+    expect(second.username).not.toBe(first.username);
+  });
+
+  test("another account cannot block deletion by claiming the placeholder first", async () => {
+    // email and username are unique in the database. Simulate someone who has
+    // registered the values that can be worked out from the victim's id.
+    const taken = [`del_${USER_ID}`, `del_${USER_ID}@deleted.eva`];
+    mockUpdateOne.mockImplementation(async (filter, update) => {
+      const set = update.$set || {};
+      if (taken.includes(set.username) || taken.includes(set.email)) {
+        throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+      }
+      return { modifiedCount: 1 };
     });
+
+    await expect(softDeleteUserAccount({ _id: USER_ID })).resolves.toBeUndefined();
   });
 
   test("soft-deletes user and clears avatar when present", async () => {
@@ -78,7 +96,7 @@ describe("accountDelete.service", () => {
       { _id: USER_ID },
       expect.objectContaining({
         $set: expect.objectContaining({
-          email: `del_${USER_ID}@deleted.eva`,
+          email: expect.stringMatching(/^del_[0-9a-f]{26}@deleted\.eva$/),
           is_active: false,
         }),
         $unset: { password_hash: "" },
