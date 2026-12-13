@@ -9,6 +9,7 @@ const {
   ConflictError,
   UnauthorizedError,
 } = require("../middleware/errorHandler");
+const { validateUsername, throwIfErrors } = require("../utils/authValidation");
 const { softDeleteUserAccount } = require("../services/accountDelete.service");
 const { localizeApiPayload, withApiTimezone } = require("../utils/apiDateTime");
 const {
@@ -83,6 +84,16 @@ const updateProfile = async (req, res, next) => {
         throw new BadRequestError("username is required");
       }
       update.username = username.toLowerCase();
+
+      // Same rules as sign-up, but only for a new value: clients resend the
+      // current username with other edits, and older accounts must not be
+      // locked out of editing their profile.
+      if (update.username !== String(req.user.username || "").toLowerCase()) {
+        const usernameError = validateUsername(update.username);
+        if (usernameError) {
+          throwIfErrors({ username: usernameError });
+        }
+      }
     }
 
     if (hasOwn(req.body, "timezone")) {

@@ -105,6 +105,50 @@ describe("PATCH /api/profile", () => {
     expect(mockFindByIdAndUpdate).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["admin", /not available/i],
+    ["ha..mid", /in a row/i],
+    ["1hamid", /start with a letter/i],
+  ])("rejects new username %s with the sign-up rules", async (username, reason) => {
+    const response = await request(app)
+      .patch("/api/profile")
+      .set(authHeaders())
+      .send({ username });
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors.username).toMatch(reason);
+    expect(mockFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test("accepts a new username with numbers and underscores", async () => {
+    mockFindOne.mockReturnValue({ lean: jest.fn().mockResolvedValue(null) });
+    mockFindByIdAndUpdate.mockResolvedValue(mockUserDoc({ username: "hamid_815" }));
+
+    const response = await request(app)
+      .patch("/api/profile")
+      .set(authHeaders())
+      .send({ username: "Hamid_815" });
+
+    expect(response.status).toBe(200);
+    expect(mockFindByIdAndUpdate).toHaveBeenCalledWith(
+      USER_ID,
+      { $set: { username: "hamid_815" } },
+      expect.objectContaining({ new: true }),
+    );
+  });
+
+  test("lets an account keep an existing username while editing other fields", async () => {
+    mockFindById.mockResolvedValue(mockUserDoc({ username: "eva" }));
+    mockFindByIdAndUpdate.mockResolvedValue(mockUserDoc({ username: "eva" }));
+
+    const response = await request(app)
+      .patch("/api/profile")
+      .set(authHeaders())
+      .send({ name: "Updated Name", username: "eva" });
+
+    expect(response.status).toBe(200);
+  });
+
   test("updates allowed fields such as name", async () => {
     const updatedUser = mockUserDoc({ name: "Updated Name" });
     mockFindByIdAndUpdate.mockResolvedValue(updatedUser);

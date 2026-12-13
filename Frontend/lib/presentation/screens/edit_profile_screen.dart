@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../providers/profile_viewmodel.dart';
 import '../../core/theme/app_colours.dart';
+import '../../core/utils/auth_validators.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final ProfileViewModel viewModel;
@@ -245,15 +246,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   labelText: 'Username',
                   prefixIcon: Icon(Icons.alternate_email),
                   border: OutlineInputBorder(),
-                  helperText: '3-30 chars, letters only',
+                  helperText:
+                      'Letters, numbers, periods and underscores. 3–30 characters.',
+                  helperMaxLines: 2,
                 ),
+                autocorrect: false,
+                enableSuggestions: false,
                 validator: (v) {
-                  if (v == null || v.isEmpty) return 'Username required';
-                  if (v.length < 3 || v.length > 30) return '3-30 characters';
-                  if (!RegExp(r'^[a-z]+$').hasMatch(v)) {
-                    return 'Only lowercase letters allowed';
+                  // An unchanged username is always accepted (older accounts
+                  // may predate a rule); a new one follows the sign-up rules.
+                  final current = widget.viewModel.profile?.username ?? '';
+                  if ((v ?? '').trim().toLowerCase() == current.toLowerCase()) {
+                    return null;
                   }
-                  return null;
+                  return AuthValidators.username(v);
                 },
               ),
               const SizedBox(height: 16),
