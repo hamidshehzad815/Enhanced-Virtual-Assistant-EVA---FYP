@@ -721,7 +721,9 @@ const resetPassword = async (req, res, next) => {
  */
 const renderResetPasswordPage = (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
-  const tokenJson = JSON.stringify(token);
+  // The token comes from the URL and is written inside <script>. JSON.stringify
+  // alone leaves "</script>" intact, so also escape "<" to keep it in the string.
+  const tokenJson = JSON.stringify(token).replace(/</g, "\\u003c");
   const nonce = crypto.randomBytes(16).toString("base64");
 
   const html = `<!doctype html>
@@ -897,7 +899,7 @@ const renderResetPasswordPage = (req, res) => {
 
   res.setHeader(
     "Content-Security-Policy",
-    `default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'`,
+    `default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'`,
   );
   res.set("Content-Type", "text/html; charset=utf-8");
   return res.send(html);
